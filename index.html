@@ -195,6 +195,26 @@ textarea{width:100%;border:0;background:none;outline:0;resize:none;font:inherit;
 .sig span{display:inline-block;font-size:12px;font-weight:400;letter-spacing:.14em;color:var(--mu);opacity:.6;direction:ltr;unicode-bidi:isolate;
   transition:opacity .4s var(--ease),letter-spacing .5s var(--ease);cursor:default}
 .sig span:hover{opacity:1;letter-spacing:.18em}
+/* share sheet */
+#sh{position:fixed;inset:0;z-index:80;display:none}
+#sh.on{display:block}
+#sh .bk{position:absolute;inset:0;background:#000a;backdrop-filter:blur(4px);animation:fade .3s both}
+#sh .pn{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--card);border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -20px 60px #0007;animation:sheet .5s var(--ease) both;max-height:86dvh;display:flex;flex-direction:column}
+#sh h3{margin:0 0 12px;font-size:18px;text-align:center}
+#sh .gr{width:42px;height:4px;border-radius:4px;background:var(--br);margin:-6px auto 12px}
+.sp{display:flex;gap:8px;overflow:auto;padding-bottom:10px;align-items:center}
+.sp img{width:56px;height:56px;object-fit:cover;border-radius:10px;flex:none}
+.sp .fb{display:flex;align-items:center;gap:8px;background:var(--card2);padding:8px 10px;border-radius:10px;font-size:13px;flex:none;max-width:200px}
+.sp .fb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
+.sp .tx{background:var(--card2);padding:8px 12px;border-radius:10px;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sl{overflow:auto;display:grid;gap:6px;margin:4px 0 12px}
+.sl button{display:flex;align-items:center;gap:10px;padding:13px 14px;border-radius:14px;background:var(--card2);text-align:right;font-weight:500;
+  transition:transform .2s var(--ease),background .2s;animation:rise .45s var(--ease) both}
+.sl button:active{transform:scale(.97);background:var(--acs)}
+.sl .dot{flex:none}.sl .nm{flex:1}.sl .lst{font-size:11px;color:var(--ac);background:var(--acs);padding:2px 8px;border-radius:20px}
+.sa{display:flex;gap:8px}.sa .btn{flex:1}
+@keyframes sheet{from{transform:translateY(100%)}to{transform:none}}
 @keyframes rise{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes slideIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
@@ -257,6 +277,8 @@ textarea{width:100%;border:0;background:none;outline:0;resize:none;font:inherit;
  <button class="btn sm" data-b="x"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 <div id="ups"></div>
+<div id="sh"><div class="bk"></div><div class="pn"><div class="gr"></div><h3>إرسال إلى...</h3><div class="sp" id="shp"></div><div class="sl" id="shl"></div>
+ <div class="sa"><button class="btn" id="shn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>قسم جديد</button><button class="btn" id="shc">إلغاء</button></div></div></div>
 <div id="toast"></div>
 <div id="dz"><div>أفلت الملفات هنا للرفع</div></div>
 <div id="lb"><button class="x"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -323,6 +345,7 @@ async function loadSecs(){
   const c=await sb.from("items").select("section_id");
   counts={}; (c.data||[]).forEach(r=>counts[r.section_id]=(counts[r.section_id]||0)+1);
   renderSecs(); loadItems(true);
+  if(!shareChecked){shareChecked=true;checkShare()}
 }
 function renderSecs(){
   $("secs").innerHTML=secs.map((s,i)=>`<div class="sec ${s.id===cur?"on":""}" data-id="${s.id}" style="animation-delay:${i*35}ms">
@@ -537,9 +560,9 @@ function xhrUpload(path,file,onp){
     x.send(file);
   });
 }
-async function upload(files){
-  if(!cur) return toast("اختر قسم أولاً");
-  const target=cur;
+async function upload(files,forced){
+  if(!(forced||cur)) return toast("اختر قسم أولاً");
+  const target=forced||cur;
   for(const f of files){
     if(f.size>52428800){toast(f.name+" أكبر من 50MB");continue}
     const el=document.createElement("div");el.className="up";
@@ -576,6 +599,65 @@ addEventListener("keydown",e=>{if(!$("lb").classList.contains("on")){if(e.key===
   if(e.key==="Escape")closeLb();if(e.key==="ArrowLeft")stepLb(1);if(e.key==="ArrowRight")stepLb(-1)});
 let tx=null;$("lb").addEventListener("touchstart",e=>tx=e.touches[0].clientX,{passive:true});
 $("lb").addEventListener("touchend",e=>{if(tx==null)return;const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>50)stepLb(d<0?1:-1);tx=null});
+
+/* ---------- استقبال المشاركة من أندرويد (Share Target) ---------- */
+let shareChecked=false, shareData=null;
+async function checkShare(){
+  const id=new URLSearchParams(location.search).get("share"); if(!id) return;
+  try{history.replaceState(null,"",location.pathname)}catch(e){}
+  try{
+    const c=await caches.open("jisr-share");
+    const mr=await c.match("meta-"+id); if(!mr) return;
+    const meta=await mr.json(), files=[];
+    for(let i=0;i<meta.n;i++){
+      const r=await c.match(`file-${id}-${i}`); if(!r) continue;
+      const blob=await r.blob(); files.push(new File([blob],decodeURIComponent(r.headers.get("x-name")||"file"),{type:blob.type}));
+    }
+    shareData={id,files,text:meta.text||"",n:meta.n};
+    showShare();
+  }catch(e){console.error(e)}
+}
+function showShare(){
+  const d=shareData; if(!d) return;
+  const last=store.get("jisr_last_share");
+  const order=[...secs].sort((a,b)=>(b.id===last)-(a.id===last));
+  let prev="";
+  d.files.slice(0,4).forEach(f=>{
+    if((f.type||"").startsWith("image/")) prev+=`<img src="${URL.createObjectURL(f)}" alt="">`;
+    else prev+=`<div class="fb">${badge(f.name)}<span>${esc(f.name)}</span></div>`;
+  });
+  if(d.files.length>4) prev+=`<div class="fb"><span>+${d.files.length-4}</span></div>`;
+  if(d.text) prev+=`<div class="tx" dir="auto">${esc(d.text.slice(0,120))}</div>`;
+  $("shp").innerHTML=prev;
+  $("shl").innerHTML=order.map((s,i)=>{const k=secs.indexOf(s);return `<button data-sec="${s.id}" style="animation-delay:${i*40}ms"><span class="dot" style="background:${colorOf(s,k)};color:${colorOf(s,k)}"></span><span class="nm">${esc(s.name)}</span>${s.id===last?'<span class="lst">آخر قسم</span>':""}</button>`}).join("");
+  $("sh").classList.add("on");
+}
+async function clearShare(){
+  const d=shareData; shareData=null; $("sh").classList.remove("on");
+  if(!d) return;
+  try{const c=await caches.open("jisr-share");await c.delete("meta-"+d.id);for(let i=0;i<d.n;i++)await c.delete(`file-${d.id}-${i}`)}catch(e){}
+}
+async function sendShare(secId){
+  const d=shareData; if(!d) return;
+  store.set("jisr_last_share",secId); cur=secId; store.set("jisr_sec",secId); sel.clear();
+  await clearShare(); renderSecs(); loadItems(true);
+  if(d.text.trim()){
+    const {error}=await sb.from("items").insert({section_id:secId,kind:"text",content:d.text.trim()});
+    if(error) toast("تعذر حفظ النص"); else toast("تم الإرسال ✓");
+  }
+  if(d.files.length) await upload(d.files,secId);
+  loadItems();
+}
+$("shl").onclick=e=>{const b=e.target.closest("[data-sec]");if(b)sendShare(b.dataset.sec)};
+$("shc").onclick=clearShare;
+$("sh").querySelector(".bk").onclick=clearShare;
+$("shn").onclick=async()=>{
+  const n=prompt("اسم القسم الجديد:"); if(!n?.trim()) return;
+  const {data,error}=await sb.from("sections").insert({name:n.trim(),color:COLORS[secs.length%COLORS.length]}).select().single();
+  let row=data;
+  if(error){const r=await sb.from("sections").insert({name:n.trim()}).select().single();if(r.error)return toast("تعذر إنشاء القسم");row=r.data}
+  secs.push(row); sendShare(row.id);
+};
 
 /* ---------- live + init ---------- */
 let rt;const later=f=>{clearTimeout(rt);rt=setTimeout(f,250)};
