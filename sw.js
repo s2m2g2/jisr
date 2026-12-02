@@ -47,6 +47,11 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (r.method !== "GET" || u.origin !== location.origin) return; // لا نلمس طلبات Supabase
+  // صفحة الفتح بعد المشاركة (index.html?share=...): لا تُحفظ بالذاكرة حتى لا تتراكم نسخ
+  if (u.searchParams.has("share")) {
+    e.respondWith(fetch(r).catch(() => caches.match("./index.html")));
+    return;
+  }
   e.respondWith(
     fetch(r)
       .then(res => { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); return res; })

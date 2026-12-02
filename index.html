@@ -9,6 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -76,7 +77,7 @@ aside{width:272px;flex:none;background:var(--card);border-left:1px solid var(--b
 /* main */
 body{overflow-x:clip}
 .app{max-width:100vw}
-main{flex:1;min-width:0;padding:22px clamp(14px,3vw,36px) 120px;max-width:900px;margin:0 auto;width:100%}
+main{flex:1;min-width:0;padding:calc(22px + env(safe-area-inset-top)) clamp(14px,3vw,36px) calc(120px + env(safe-area-inset-bottom));max-width:900px;margin:0 auto;width:100%}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:16px}
 #title{margin:0;font-size:24px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:fade .4s var(--ease)}
 #menu{display:none}
@@ -96,7 +97,7 @@ textarea{width:100%;border:0;background:none;outline:0;resize:none;font:inherit;
 #list>*{min-width:0;max-width:100%}
 .it{background:var(--card);border:1px solid var(--br);border-radius:16px;padding:14px;box-shadow:var(--sh);position:relative;
   transition:transform .3s var(--ease),border-color .2s,box-shadow .3s,opacity .3s,max-height .3s;}
-.it:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--ac) 40%,var(--br))}
+@media (hover:hover){.it:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--ac) 40%,var(--br))}}
 .it.in{animation:rise .55s var(--ease) both}
 .it.out{opacity:0;transform:scale(.94) translateX(30px)}
 .it.sel{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 20%,transparent)}
@@ -257,7 +258,7 @@ textarea{width:100%;border:0;background:none;outline:0;resize:none;font:inherit;
    <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" placeholder="بحث..." autocomplete="off"></label>
   </div>
   <div class="composer">
-   <textarea id="txt" dir="auto"placeholder="الصق نص أو رابط، أو صورة من الحافظة..." rows="2"></textarea>
+   <textarea id="txt" dir="auto" placeholder="الصق نص أو رابط، أو صورة من الحافظة..." rows="2"></textarea>
    <div class="crow">
     <div style="display:flex;gap:8px"><button class="btn sm" id="pick"><svg viewBox="0 0 24 24"><path d="M21 12l-9 9a6 6 0 01-8.5-8.5l9-9a4 4 0 015.7 5.7l-9 9a2 2 0 01-2.8-2.8l8.3-8.3"/></svg>رفع ملفات</button></div>
     <span class="hint">Ctrl+Enter للإرسال</span>
@@ -309,6 +310,10 @@ const ICONS = {
 const ic = n => `<svg viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const esc = s => (s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sz = n => n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true}
+  catch(e){try{const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;opacity:0";document.body.appendChild(a);a.select();const ok=document.execCommand("copy");a.remove();return ok}catch(e2){return false}}
+}
 const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let secs=[], cur=store.get("jisr_sec"), items=[], counts={}, sel=new Set(), q="", seen=new Set(), imgs=[], lbi=0;
 
@@ -351,7 +356,7 @@ function renderSecs(){
   $("secs").innerHTML=secs.map((s,i)=>`<div class="sec ${s.id===cur?"on":""}" data-id="${s.id}" style="animation-delay:${i*35}ms">
     <span class="dot" style="background:${colorOf(s,i)};color:${colorOf(s,i)}"></span><span class="nm">${esc(s.name)}</span>
     <span class="cnt">${counts[s.id]||0}</span>
-    <span class="tools"><button class="mini" data-ren="${s.id}">${ic("edit")}</button><button class="mini" data-delsec="${s.id}">${ic("del")}</button></span></div>`).join("");
+    <span class="tools"><button class="mini" data-ren="${s.id}" aria-label="تعديل الاسم">${ic("edit")}</button><button class="mini" data-delsec="${s.id}" aria-label="حذف القسم">${ic("del")}</button></span></div>`).join("");
   $("title").textContent=secs.find(s=>s.id===cur)?.name||"";
 }
 $("secs").onclick=e=>{
@@ -398,9 +403,22 @@ async function loadItems(first){
   if(!cur){items=[];renderList(true);return}
   if(first){$("list").innerHTML='<div class="sk"></div><div class="sk" style="animation-delay:.15s"></div><div class="sk" style="animation-delay:.3s"></div>'}
   const {data}=await sb.from("items").select("*").eq("section_id",cur).order("created_at",{ascending:false});
-  items=data||[]; counts[cur]=items.length;
-  document.querySelector(`.sec[data-id="${cur}"] .cnt`)&&(document.querySelector(`.sec[data-id="${cur}"] .cnt`).textContent=items.length);
-  renderList(first);
+  const fresh=data||[], sig=JSON.stringify(fresh.map(i=>[i.id,i.pinned,i.created_at,i.file_name,(i.content||"").length]));
+  items=fresh; counts[cur]=items.length;
+  const cn=document.querySelector(`.sec[data-id="${cur}"] .cnt`); if(cn) cn.textContent=items.length;
+  if(!first && sig===lastSig) return; // لا تغيير: لا نعيد الرسم حتى ما تضيع حركة المستخدم
+  lastSig=sig; renderList(first);
+}
+let lastSig="";
+async function refreshSecs(){
+  const {data,error}=await sb.from("sections").select("*").order("created_at"); if(error||!data) return;
+  const c=await sb.from("items").select("section_id"), nc={};
+  (c.data||[]).forEach(r=>nc[r.section_id]=(nc[r.section_id]||0)+1);
+  const k=a=>JSON.stringify(a.map(s=>[s.id,s.name,s.color]));
+  if(k(data)===k(secs)&&JSON.stringify(nc)===JSON.stringify(counts)) return;
+  secs=data; counts=nc;
+  if(!secs.find(s=>s.id===cur)){cur=secs[0]?.id;renderSecs();loadItems(true);return}
+  renderSecs();
 }
 function view(){
   const k=q.trim().toLowerCase();
@@ -422,11 +440,22 @@ function ocrPanel(id){
 async function runOcr(it){
   ocrRes[it.id]={loading:true}; renderList(false);
   const msg={busy:"الخدمة مشغولة، جرّب بعد دقيقة",no_key:"مفتاح Gemini غير مضبوط بالدالة",too_big:"الصورة أكبر من 8MB",image_not_found:"ما لقيت الصورة",not_image:"الملف مو صورة"};
+  const call=async()=>{
+    const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),60000);
+    try{
+      const res=await fetch(`${SUPABASE_URL}/functions/v1/quick-api`,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({path:it.file_path}),signal:ctl.signal});
+      const j=await res.json().catch(()=>({}));
+      return {res,j};
+    }catch(e){
+      throw new Error(e.name==="AbortError"?"انتهت المهلة، جرّب مرة ثانية":"تعذر الاتصال بالدالة، جرّب مرة ثانية");
+    }finally{clearTimeout(tm)}
+  };
   try{
-    const res=await fetch(`${SUPABASE_URL}/functions/v1/quick-api`,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({path:it.file_path})});
-    if(res.status===404) throw new Error("الدالة ocr غير منشورة بعد");
-    const j=await res.json().catch(()=>({}));
-    if(!res.ok||j.error) throw new Error(msg[j.error]||(j.error==="gemini"?"فشل Gemini (رمز "+j.status+")":"تعذر الاستخراج"));
+    let {res,j}=await call();
+    // محاولة ثانية تلقائية عند ضغط خوادم Gemini
+    if([502,503,504,546].includes(res.status)||j.error==="gemini"){await new Promise(r=>setTimeout(r,2500));({res,j}=await call())}
+    if(res.status===404&&!j.error) throw new Error("الدالة غير منشورة بعد");
+    if(!res.ok||j.error) throw new Error(msg[j.error]||(j.error==="gemini"?"Gemini مشغول حالياً، جرّب بعد قليل":"تعذر الاستخراج، جرّب مرة ثانية"));
     ocrRes[it.id]={text:j.text||"",is_code:!!j.is_code,language:j.language||""};
   }catch(e){ocrRes[it.id]={error:e.message||"تعذر الاستخراج"}}
   renderList(false);
@@ -437,7 +466,7 @@ function looksLikeCode(t){
   const lines=t.split("\n").filter(l=>l.trim());
   if(lines.length<2) return false;
   const ar=(t.match(/[؀-ۿ]/g)||[]).length; if(ar/t.length>0.15) return false;
-  const sig=[/[{};]\s*$/,/=>|->|::|\|\||&&|===?|!==?/,/^\s*(function|const|let|var|import|export|return|class|def|from|public|private|if|for|while|elif|else|try|catch|#include|using|package|SELECT|INSERT|UPDATE|CREATE|npm|git|pip|cd)\b/i,/^\s*<\/?[a-z!][^>]*>/i,/^\s*\$ /,/^\s{2,}\S/,/\w+\(.*\)/,/^\s*(\/\/|#|\/\*|\*)/];
+  const sig=[/[{};]\s*$/,/=>|->|::|\|\||&&|===?|!==?/,/^\s*(function|const|let|var|import|export|return|class|def|from|public|private|if|for|while|elif|else|try|catch|#include|using|package|SELECT|INSERT|UPDATE|CREATE|npm|git|pip|cd)\b/i,/^\s*<\/?[a-z!][^>]*>/i,/^\s*\$ /,/^\s{2,}\S/,/^\s*[\w.$]+\(.*\)[;{]?\s*$/,/^\s*(\/\/|#|\/\*|\*)/];
   let hit=0; lines.forEach(l=>{if(sig.some(r=>r.test(l)))hit++});
   return hit/lines.length>=0.5 && hit>=2;
 }
@@ -461,7 +490,7 @@ function renderList(all){
   $("list").innerHTML=v.map(it=>{
     const fresh=all||!seen.has(it.id), d=fresh?`style="animation-delay:${Math.min(n++,12)*45}ms"`:"";
     const cls=`it ${fresh?"in":""} ${sel.has(it.id)?"sel":""} ${it.pinned?"pin":""}`;
-    const head=`<span class="pinb">${ic("pin")}</span><button class="chk" data-sel="${it.id}">${ic("chk")}</button>`;
+    const head=`<span class="pinb">${ic("pin")}</span><button class="chk" data-sel="${it.id}" aria-label="تحديد">${ic("chk")}</button>`;
     const pin=`<button class="btn sm" data-a="pin" data-id="${it.id}">${ic("pin")}${it.pinned?"إلغاء التثبيت":"تثبيت"}</button>`;
     const del=`<button class="btn sm danger" data-a="del" data-id="${it.id}">${ic("del")}حذف</button>`;
     if(it.kind==="text"){
@@ -501,20 +530,20 @@ async function remove(ids){
 }
 $("list").onclick=async e=>{
   const oc=e.target.closest("[data-oc]");
-  if(oc){const r=ocrRes[oc.dataset.oc];if(r?.text){await navigator.clipboard.writeText(r.text);toast("تم النسخ ✓")}return}
+  if(oc){const r=ocrRes[oc.dataset.oc];if(r?.text){toast(await copyText(r.text)?"تم النسخ ✓":"تعذر النسخ")}return}
   const os=e.target.closest("[data-os]");
   if(os){const r=ocrRes[os.dataset.os];if(r?.text&&cur){
     const c=r.is_code?"```"+(r.language||"")+"\n"+r.text+"\n```":r.text;
     const {error}=await sb.from("items").insert({section_id:cur,kind:"text",content:c});
     if(error)toast("تعذر الحفظ");else{toast("تم الحفظ بالقسم ✓");loadItems()}}return}
   const cc=e.target.closest("[data-cc]");
-  if(cc){const [id,si]=cc.dataset.cc.split("|");const it=byId(id);if(it){await navigator.clipboard.writeText(segments(it.content)[+si].text);
-    cc.classList.add("ok");cc.lastChild.textContent="تم النسخ ✓";setTimeout(()=>{cc.classList.remove("ok");cc.lastChild.textContent="نسخ الكود"},1500)}return}
+  if(cc){const [id,si]=cc.dataset.cc.split("|");const it=byId(id);if(it){const ok=await copyText(segments(it.content)[+si].text);
+    if(!ok)toast("تعذر النسخ");else{cc.classList.add("ok");cc.lastChild.textContent="تم النسخ ✓";setTimeout(()=>{cc.classList.remove("ok");cc.lastChild.textContent="نسخ الكود"},1500)}}return}
   const s=e.target.closest("[data-sel]"); if(s){toggleSel(s.dataset.sel);return}
   const l=e.target.closest("[data-lb]"); if(l){openLb(l.dataset.lb);return}
   const b=e.target.closest("[data-a]"); if(!b) return;
   const it=byId(b.dataset.id), a=b.dataset.a; if(!it) return;
-  if(a==="copy"){await navigator.clipboard.writeText(it.content);toast("تم النسخ ✓")}
+  if(a==="copy"){toast(await copyText(it.content)?"تم النسخ ✓":"تعذر النسخ")}
   if(a==="dl") download(it);
   if(a==="open") window.open(urlOf(it.file_path),"_blank");
   if(a==="ocr") runOcr(it);
@@ -527,13 +556,14 @@ $("bulk").onclick=async e=>{
   const b=e.target.closest("[data-b]"); if(!b) return; const ids=[...sel], its=ids.map(byId).filter(Boolean), k=b.dataset.b;
   if(k==="x"){sel.clear();document.querySelectorAll(".it.sel").forEach(x=>x.classList.remove("sel"));updBulk()}
   if(k==="dl"){for(const it of its.filter(i=>i.file_path)){await download(it);await new Promise(r=>setTimeout(r,350))}toast("تم التنزيل ✓")}
-  if(k==="cp"){await navigator.clipboard.writeText(its.filter(i=>i.kind==="text").map(i=>i.content).join("\n\n"));toast("تم نسخ النصوص ✓")}
+  if(k==="cp"){const t=its.filter(i=>i.kind==="text").map(i=>i.content).join("\n\n");toast(t?(await copyText(t)?"تم نسخ النصوص ✓":"تعذر النسخ"):"لا توجد نصوص بين المحدد")}
   if(k==="del"&&confirm(`حذف ${ids.length} عنصر؟`)) remove(ids);
 };
 
 /* ---------- send text ---------- */
 async function sendText(){
-  const v=$("txt").value.trim(); if(!v||!cur) return;
+  const v=$("txt").value.trim(); if(!v) return;
+  if(!cur) return toast("أنشئ قسم أولاً");
   $("txt").value=""; autosize(); store.set("jisr_draft","");
   const {error}=await sb.from("items").insert({section_id:cur,kind:"text",content:v});
   if(error){toast("تعذر الإرسال");$("txt").value=v;store.set("jisr_draft",v);autosize();return}
@@ -568,7 +598,7 @@ async function upload(files,forced){
     const el=document.createElement("div");el.className="up";
     el.innerHTML=`<div class="r"><span>${esc(f.name)}</span><span>0%</span></div><div class="bar"><i></i></div>`;
     $("ups").appendChild(el);
-    const path=crypto.randomUUID()+"-"+f.name.replace(/[^\w.\-]/g,"_");
+    const path=crypto.randomUUID()+"-"+f.name.replace(/[^\w.\-]/g,"_").slice(-100);
     const prog=p=>{el.querySelector("i").style.width=(p*100)+"%";el.querySelector(".r span:last-child").textContent=Math.round(p*100)+"%"};
     try{
       try{await xhrUpload(path,f,prog)}
@@ -663,9 +693,9 @@ $("shn").onclick=async()=>{
 let rt;const later=f=>{clearTimeout(rt);rt=setTimeout(f,250)};
 sb.channel("jisr")
   .on("postgres_changes",{event:"*",schema:"public",table:"items"},()=>later(()=>loadItems()))
-  .on("postgres_changes",{event:"*",schema:"public",table:"sections"},()=>later(loadSecs)).subscribe();
-setInterval(()=>{if(!document.hidden)loadItems()},20000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadItems()});
+  .on("postgres_changes",{event:"*",schema:"public",table:"sections"},()=>later(refreshSecs)).subscribe();
+setInterval(()=>{if(!document.hidden){loadItems();refreshSecs()}},20000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadItems();refreshSecs()}});
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 loadSecs();
 </script>
